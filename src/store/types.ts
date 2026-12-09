@@ -1,4 +1,5 @@
 import type { ThoughtNode, ThoughtEdge, Highlight, Attachment, CanvasEvent, CanvasOp, Ladder } from '../types';
+import type { AuthoredNodeSpec, LinkKind, MapOutline } from '../lib/map-authoring';
 
 export interface StaleVerdict { fp: string; p: number; changed: string[] }
 export interface Snapshot {
@@ -142,6 +143,16 @@ export interface AttachmentSlice {
   getInheritedAttachments: (nodeId: string) => { attachment: Attachment; sourceNodeId: string; sourceQuestion: string; excludedByAncestor: boolean }[];
 }
 
-export type StoreState = HistorySlice & NodeSlice & LlmSlice & RoleSlice & HighlightSlice & AttachmentSlice & EvaluatorSlice & EventSlice;
+/** Nodes written by an outside author over the local MCP bridge: no generation, one undo step each (lib/map-authoring). */
+export interface MapAuthoringSlice {
+  /** Add authored nodes; throws MapAuthoringError and changes nothing when any spec is invalid. */
+  addAuthoredNodes: (specs: AuthoredNodeSpec[]) => { ids: string[]; refs: Record<string, string> };
+  /** Wire two nodes: 'flow' = solid continuation (cycle-guarded), 'reference' = dashed (default). */
+  linkAuthoredNodes: (sourceId: string, targetId: string, kind?: LinkKind) => { edgeId: string; created: boolean };
+  editAuthoredNode: (nodeId: string, patch: { title?: string; content?: string }) => void;
+  getMapOutline: () => MapOutline;
+}
+
+export type StoreState = HistorySlice & NodeSlice & LlmSlice & RoleSlice & HighlightSlice & AttachmentSlice & EvaluatorSlice & EventSlice & MapAuthoringSlice;
 
 export type PersistedState = { nodes: ThoughtNode[]; edges: ThoughtEdge[]; events?: CanvasEvent[] };

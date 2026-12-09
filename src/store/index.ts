@@ -13,6 +13,7 @@ import { createHighlightSlice } from './slices/highlights';
 import { createAttachmentSlice } from './slices/attachments';
 import { createEvaluatorSlice } from './slices/evaluator';
 import { createEventSlice } from './slices/events';
+import { createMapAuthoringSlice } from './slices/map-authoring';
 
 // Reset transient UI flags — applied both when persisting and when rehydrating,
 // so a refresh mid-stream/mid-edit never restores a node stuck in loading state.
@@ -44,6 +45,7 @@ export const useStore = create<StoreState>()(persist((...a) => ({
   ...createAttachmentSlice(...a),
   ...createEvaluatorSlice(...a),
   ...createEventSlice(...a),
+  ...createMapAuthoringSlice(...a),
 }), {
   // Placeholder name — bootProjects() (src/store/projects.ts) points this at
   // the active project's key via persist.setOptions() before rehydrating.
