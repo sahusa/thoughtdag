@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useI18n, useT } from '../../i18n';
 import { useUiStore } from '../../lib/ui-store';
-import { WHATS_NEW } from '../../whats-new';
+import { WHATS_NEW, l10n } from '../../whats-new';
 import { appVersion } from '../../lib/app-version';
 import { REPO_URL } from '../../lib/github-stars';
 import { WhatsNewItems } from './WhatsNewDialog';
@@ -54,7 +54,7 @@ export default function ReleaseNotesDialog() {
                     <span className="text-2xs font-medium uppercase tracking-wide text-accent bg-accent/10 rounded-full px-2 py-0.5">{t('releaseNotes.current')}</span>
                   )}
                 </div>
-                <p className="text-sm text-ink-muted leading-relaxed mt-1.5 [overflow-wrap:anywhere]">{entry.lead[lang]}</p>
+                <p className="text-sm text-ink-muted leading-relaxed mt-1.5 [overflow-wrap:anywhere]">{l10n(entry.lead, lang)}</p>
                 <WhatsNewItems items={entry.items} lang={lang} />
               </li>
             );

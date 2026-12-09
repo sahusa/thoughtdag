@@ -765,6 +765,7 @@ export const en = {
 
   // Project switcher
   'switcher.newCanvas': 'New canvas',
+  'switcher.defaultName': 'My Canvas',
   'switcher.exportBackup': 'Export backup (.json)',
   'switcher.importBackup': 'Import backup',
   'switcher.rename': 'Rename',

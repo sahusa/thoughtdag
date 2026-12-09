@@ -68,7 +68,7 @@ export async function setProjectArchived(id: string, archived: boolean): Promise
   if (archived && id === activeId) {
     const rest = projects.filter((p) => p.id !== id && !p.archived).sort((a, b) => b.updatedAt - a.updatedAt);
     if (rest.length > 0) await switchProject(rest[0].id);
-    else await createProject('My Canvas');
+    else await createProject(t('switcher.defaultName'));
   }
   useProjects.setState((s) => ({
     projects: s.projects.map((p) => (p.id === id ? { ...p, archived } : p)),
@@ -199,7 +199,7 @@ export function bootProjects(): Promise<void> {
       const id = crypto.randomUUID();
       const now = Date.now();
       if (legacy) await idbSet(projectStorageKey(id), legacy);
-      meta = { projects: [{ id, name: 'My Canvas', createdAt: now, updatedAt: now }], activeId: id };
+      meta = { projects: [{ id, name: t('switcher.defaultName'), createdAt: now, updatedAt: now }], activeId: id };
       await idbSet(META_KEY, meta);
       if (legacy) await idbDel(LEGACY_KEY);
     }
@@ -303,7 +303,7 @@ export async function deleteProject(id: string): Promise<void> {
   if (id === activeId) {
     const rest = projects.filter((p) => p.id !== id);
     if (rest.length > 0) await switchProject(rest[0].id);
-    else await createProject('My Canvas');
+    else await createProject(t('switcher.defaultName'));
   }
   await idbDel(projectStorageKey(id));
   useProjects.setState((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));

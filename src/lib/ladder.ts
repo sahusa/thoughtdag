@@ -22,6 +22,7 @@ import { backgroundCall, BACKGROUND_TIMEOUT_MS } from './background-model';
 import type { Ladder, LadderItem } from '../types';
 import { isCJK, sentencesOf, tokenize, budget, size, words } from './ladder-core';
 import { countTokens } from '../utils';
+import { useI18n } from '../i18n';
 export * from './ladder-core';
 
 /** nodes whose ladder is being built right now (a fresh answer, a right-click, a batch) */
@@ -63,7 +64,8 @@ const free = (text: string, lang: 'zh' | 'en'): LadderItem[] => tokenize(text, l
  *  model answered at all. */
 export async function buildLadder(question: string, response: string, prefer: (string | null | undefined)[] = [], opts: LadderOptions = {}): Promise<Ladder | null> {
   const lang: 'zh' | 'en' = isCJK(question + response.slice(0, 200)) ? 'zh' : 'en';
-  const L = lang === 'zh' ? 'Chinese' : 'English';
+  // non-CJK answers share the Latin word budget; a Portuguese interface gets Portuguese plaques
+  const L = lang === 'zh' ? 'Chinese' : useI18n.getState().lang === 'pt' ? 'Brazilian Portuguese' : 'English';
   const why = (r: string): null => { if (import.meta.env.DEV) console.warn('[ladder] no ladder:', r, question.slice(0, 40)); return null; };
   const sents = sentencesOf(response);
   if (sents.length < 2) return why('fewer than two sentences');

@@ -764,6 +764,7 @@ export const zh: Record<keyof typeof en, string> = {
 
   // Project switcher
   'switcher.newCanvas': '新建画布',
+  'switcher.defaultName': '我的画布',
   'switcher.exportBackup': '导出备份 (.json)',
   'switcher.importBackup': '导入备份',
   'switcher.rename': '重命名',

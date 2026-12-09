@@ -88,7 +88,7 @@ import AgentCwdChip from './components/ui/AgentCwdChip';
 import AgentPermissionChip from './components/ui/AgentPermissionChip';
 import WaitingPill from './components/ui/WaitingPill';
 import { pluginUpdateCommand } from './lib/plugin-update';
-import { useT, t as ti, fmt, useI18n } from './i18n';
+import { useT, t as ti, fmt, useI18n, enOrZh } from './i18n';
 import { isViewerMode, buildViewerLink } from './lib/viewer';
 import { useModels } from './lib/use-models';
 import { useZoomTier } from './lib/use-map-mode';
@@ -299,7 +299,7 @@ function Canvas() {
   void modelData;
 
   const loadExample = useCallback(() => {
-    const { nodes: exNodes, edges: exEdges } = buildExampleGraph(lang);
+    const { nodes: exNodes, edges: exEdges } = buildExampleGraph(enOrZh(lang));
     const st = useStore.getState();
     st.pushHistory();
     st.setNodes([...st.nodes, ...exNodes.filter((n) => !st.nodes.some((x) => x.id === n.id))]);

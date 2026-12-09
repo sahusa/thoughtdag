@@ -6,7 +6,7 @@ import { useStore } from '../../store';
 import { useModels } from '../../lib/use-models';
 import { backgroundModels, isApiModel } from '../../lib/background-model';
 import { findCandidateSegments, startCondenseRun, cancelCondenseRun, type CondenseSegment } from '../../lib/condense';
-import { useI18n, useT, fmt } from '../../i18n';
+import { useI18n, useT, fmt, enOrZh } from '../../i18n';
 
 // Condense v4b: a FLOATING window on the canvas's left side (the focus
 // panel owns the right — the two never fight), and the build itself is a
@@ -18,7 +18,7 @@ export default function CondenseDialog({ onFocusSegment }: { onFocusSegment?: (n
   const open = useUiStore((s) => s.condenseDialogOpen);
   const run = useUiStore((s) => s.condenseRun);
   const t = useT();
-  const lang = useI18n((s) => s.lang);
+  const lang = enOrZh(useI18n((s) => s.lang));
   const nodes = useStore((s) => s.nodes);
   const edges = useStore((s) => s.edges);
   const [refreshTick, setRefreshTick] = useState(0);

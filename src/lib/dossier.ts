@@ -52,7 +52,8 @@ const emptySections = (): Sections => ({ what: [], decisions: [], now: [], open:
 /** The model writes or revises the four sections from excerpts (each with
  *  its key) and filed facts; sentences cite keys. One JSON object out. */
 async function synthesize(name: string, description: string, current: WhyDossier | null, excerpts: Excerpt[], pending: { text: string; at: string }[]): Promise<{ sections: Sections; change: string }> {
-  const lang = useI18n.getState().lang === 'zh' ? 'Chinese' : 'the language the excerpts are mostly written in';
+  const ui = useI18n.getState().lang;
+  const lang = ui === 'zh' ? 'Chinese' : ui === 'pt' ? 'Brazilian Portuguese' : 'the language the excerpts are mostly written in';
   const cur = current && !dossierEmpty(current) ? JSON.stringify(current.sections) : null;
   const ex = excerpts.map((e) => `[${e.key}] Q: ${e.q.slice(0, 220)}\nA: ${e.a.slice(0, 420)}`).join('\n\n');
   const facts = pending.length ? `\n\nFacts filed for this topic since (from later sessions, not from the excerpts; cite them as "filed:<n>"):\n${pending.map((p, i) => `filed:${i + 1} (${p.at.slice(0, 10)}): ${p.text}`).join('\n')}` : '';

@@ -1,29 +1,41 @@
 import { create } from 'zustand';
 import { en } from './en';
 import { zh } from './zh';
+import { pt } from './pt';
 
-// Minimal i18n: two flat dictionaries, a zustand lang store persisted to
+// Minimal i18n: flat dictionaries (en, zh, pt-BR), a zustand lang store persisted to
 // localStorage, and a hook that re-renders consumers on language change.
 // LLM prompts are NOT translated here — they already adapt to content
 // language (see store/streaming.ts and batchMergeSummarize).
 
-export type Lang = 'en' | 'zh';
+export type Lang = 'en' | 'zh' | 'pt';
+export const LANGS: readonly Lang[] = ['en', 'zh', 'pt'];
+const isLang = (v: unknown): v is Lang => typeof v === 'string' && (LANGS as readonly string[]).includes(v);
+
+/** The language named in English, for prompts that tell a model what to write in. */
+export const LANG_NAME: Record<Lang, string> = { en: 'English', zh: 'Chinese', pt: 'Brazilian Portuguese' };
+
+/** Features that ship only an English and a Chinese variant (the example
+ *  canvas, the poster, the shareable thought map, canvas-chat labels):
+ *  any other interface language gets the English one. */
+export const enOrZh = (l: Lang): 'en' | 'zh' => (l === 'zh' ? 'zh' : 'en');
 export type MessageKey = keyof typeof en;
 
-const DICTS: Record<Lang, Record<MessageKey, string>> = { en, zh };
+const DICTS: Record<Lang, Record<MessageKey, string>> = { en, zh, pt };
 const LANG_KEY = 'thoughtdag.lang';
 
 function initialLang(): Lang {
   // an explicit ?lang= (the desktop shell's --lang flag, or a shared
   // link) outranks everything and persists as the choice
   const q = new URLSearchParams(window.location.search).get('lang');
-  if (q === 'en' || q === 'zh') {
+  if (isLang(q)) {
     try { localStorage.setItem(LANG_KEY, q); } catch { /* private mode */ }
     return q;
   }
   const saved = localStorage.getItem(LANG_KEY);
-  if (saved === 'en' || saved === 'zh') return saved;
-  return navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  if (isLang(saved)) return saved;
+  const nav = navigator.language.toLowerCase();
+  return nav.startsWith('zh') ? 'zh' : nav.startsWith('pt') ? 'pt' : 'en';
 }
 
 interface I18nState {
@@ -61,5 +73,5 @@ export function fmt(template: string, params: Record<string, string | number>): 
     Reactive; components re-render on language switch. */
 export function useDateLocale(): string {
   const lang = useI18n((s) => s.lang);
-  return lang === 'zh' ? 'zh-CN' : 'en-US';
+  return lang === 'zh' ? 'zh-CN' : lang === 'pt' ? 'pt-BR' : 'en-US';
 }

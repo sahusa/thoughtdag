@@ -4,7 +4,7 @@ import { ArrowLeft, Copy, Download, Loader2, Sparkles, X } from 'lucide-react';
 import { useStore } from '../../store';
 import { useUiStore, toast } from '../../lib/ui-store';
 import { useProjects } from '../../store/projects';
-import { useI18n, useT } from '../../i18n';
+import { useI18n, useT, enOrZh } from '../../i18n';
 import {
   extractStructure, computeStats, tidyPositions, handPositions,
   statParts, fallbackCaption, attributionLine, textWeight, clampWeight, TMAP_SITE_URL,
@@ -203,7 +203,7 @@ function Artifact({ structure, positions, stats, title, subtitle, mapLang, paper
 export default function ThoughtMapDialog() {
   const open = useUiStore((s) => s.thoughtMapOpen);
   const t = useT();
-  const uiLang = useI18n((s) => s.lang);
+  const uiLang = enOrZh(useI18n((s) => s.lang));
   const nodes = useStore((s) => s.nodes);
   const edges = useStore((s) => s.edges);
   const projectName = useProjects((s) => s.projects.find((p) => p.id === s.activeId)?.name ?? '');

@@ -10,15 +10,19 @@
 
 import type { Lang } from './i18n';
 
+/** Release copy is written in English and Chinese; other interface languages read the English. */
+export type L10n = { en: string; zh: string } & Partial<Record<Lang, string>>;
+export const l10n = (x: L10n, lang: Lang): string => x[lang] ?? x.en;
+
 /** A short clip or picture bundled with the app (public/whats-new/…), so it
  *  shows offline: an .mp4/.webm plays muted in a loop, anything else is an image. */
-export interface WhatsNewMedia { src: Record<Lang, string>; alt: Record<Lang, string>; /** intrinsic size, for a stable box while it loads */ width: number; height: number }
+export interface WhatsNewMedia { src: L10n; alt: L10n; /** intrinsic size, for a stable box while it loads */ width: number; height: number }
 
 export interface WhatsNewItem {
-  title: Record<Lang, string>;
-  body: Record<Lang, string>;
+  title: L10n;
+  body: L10n;
   /** where to read more, if anywhere */
-  link?: { label: Record<Lang, string>; href: string };
+  link?: { label: L10n; href: string };
   media?: WhatsNewMedia;
 }
 
@@ -29,7 +33,7 @@ export interface WhatsNewEntry {
   /** pop up on the first launch after updating to this version */
   announce: boolean;
   /** one line under the version: what this release is about */
-  lead: Record<Lang, string>;
+  lead: L10n;
   /** shown under the lead */
   media?: WhatsNewMedia;
   items: WhatsNewItem[];

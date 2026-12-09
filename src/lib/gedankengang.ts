@@ -2,6 +2,7 @@ import { backgroundCall } from './background-model';
 import { activeSummary } from '../utils';
 import { collectTimeline } from './timeline';
 import type { ThoughtNode, ThoughtEdge, ThoughtData } from '../types';
+import { LANG_NAME, type Lang } from '../i18n';
 
 // The Gedankengang narrator: one on-demand LLM call that reads the whole
 // map's takeaways and writes the journey as a short paragraph — from where
@@ -10,7 +11,7 @@ import type { ThoughtNode, ThoughtEdge, ThoughtData } from '../types';
 // until the graph actually changes. Deliberately NOT canvas data (yet): the
 // narrative is a reading of the map, not part of it.
 
-export type Gedankengang = { text: string; fp: string; at: string; lang: 'zh' | 'en' };
+export type Gedankengang = { text: string; fp: string; at: string; lang: Lang };
 
 /** Cheap stable fingerprint over what the narrator actually reads. */
 export function graphFingerprint(nodes: ThoughtNode[]): string {
@@ -27,11 +28,11 @@ export function graphFingerprint(nodes: ThoughtNode[]): string {
 // reader, so it follows the language toggle — switching EN/中 and
 // regenerating yields that language's version, each cached separately.
 const cache = new Map<string, Gedankengang>();
-export const getCached = (fp: string, lang: 'zh' | 'en') => cache.get(`${lang}:${fp}`);
+export const getCached = (fp: string, lang: Lang) => cache.get(`${lang}:${fp}`);
 
 const TAG: Record<string, string> = { ruleout: 'RULEOUT', decision: 'DECISION', pivot: 'PIVOT', open: 'OPEN', insight: 'INSIGHT' };
 
-export async function generateGedankengang(nodes: ThoughtNode[], edges: ThoughtEdge[], lang: 'zh' | 'en'): Promise<Gedankengang> {
+export async function generateGedankengang(nodes: ThoughtNode[], edges: ThoughtEdge[], lang: Lang): Promise<Gedankengang> {
   const fp = graphFingerprint(nodes);
   const hit = cache.get(`${lang}:${fp}`);
   if (hit) return hit;
@@ -62,7 +63,7 @@ export async function generateGedankengang(nodes: ThoughtNode[], edges: ThoughtE
   const { text: raw } = await backgroundCall([
     {
       role: 'user',
-      content: `Opening question of a thinking map: ${root?.data.question?.slice(0, 300) ?? '(untitled)'}\n\nThe takeaway of every step, in the order they were thought (tags: RULEOUT = killed an option, DECISION = chose, PIVOT = reframed, OPEN = still unresolved):\n${lines.join('\n')}\n\nWrite the JOURNEY of this thinking as one flowing paragraph a reader absorbs in twenty seconds: where it started, what got ruled out, where it turned, where it landed, what remains open. Only the turns that mattered — do not enumerate every step. Hard limit: 250 characters for CJK languages, 500 characters otherwise. Write in ${lang === 'zh' ? 'Chinese' : 'English'} (the reader's interface language), even if the takeaway lines mix languages. Never use dash characters (—, –, -); use commas, colons or full stops. Output only the paragraph.`,
+      content: `Opening question of a thinking map: ${root?.data.question?.slice(0, 300) ?? '(untitled)'}\n\nThe takeaway of every step, in the order they were thought (tags: RULEOUT = killed an option, DECISION = chose, PIVOT = reframed, OPEN = still unresolved):\n${lines.join('\n')}\n\nWrite the JOURNEY of this thinking as one flowing paragraph a reader absorbs in twenty seconds: where it started, what got ruled out, where it turned, where it landed, what remains open. Only the turns that mattered — do not enumerate every step. Hard limit: 250 characters for CJK languages, 500 characters otherwise. Write in ${LANG_NAME[lang]} (the reader's interface language), even if the takeaway lines mix languages. Never use dash characters (—, –, -); use commas, colons or full stops. Output only the paragraph.`,
     },
   ]);
   const result: Gedankengang = { text: raw.trim(), fp, at: new Date().toISOString(), lang };

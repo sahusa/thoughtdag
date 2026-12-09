@@ -3,7 +3,7 @@ import { useI18n, useT, fmt } from '../../i18n';
 import { useUiStore } from '../../lib/ui-store';
 import { appVersion } from '../../lib/app-version';
 import { REPO_URL } from '../../lib/github-stars';
-import { announcedSince, type WhatsNewEntry, type WhatsNewItem, type WhatsNewMedia } from '../../whats-new';
+import { announcedSince, l10n, type WhatsNewEntry, type WhatsNewItem, type WhatsNewMedia } from '../../whats-new';
 import type { Lang } from '../../i18n';
 
 // On the first launch after an update: what changed since the version this
@@ -43,13 +43,13 @@ function decide(): WhatsNewEntry[] {
 
 /** A bundled clip or picture: a clip plays muted in a loop, a still shows as is; the box keeps its ratio while loading. */
 export function WhatsNewMediaView({ media, lang }: { media: WhatsNewMedia; lang: Lang }) {
-  const src = media.src[lang];
+  const src = l10n(media.src, lang);
   const isClip = /\.(mp4|webm)$/i.test(src);
   return (
     <div className="mt-3 rounded-xl border border-line overflow-hidden bg-wash" style={{ aspectRatio: `${media.width} / ${media.height}` }} data-whats-new-media>
       {isClip
-        ? <video src={`${import.meta.env.BASE_URL}${src}`} autoPlay loop muted playsInline className="w-full h-full object-cover" aria-label={media.alt[lang]} />
-        : <img src={`${import.meta.env.BASE_URL}${src}`} alt={media.alt[lang]} className="w-full h-full object-cover" />}
+        ? <video src={`${import.meta.env.BASE_URL}${src}`} autoPlay loop muted playsInline className="w-full h-full object-cover" aria-label={l10n(media.alt, lang)} />
+        : <img src={`${import.meta.env.BASE_URL}${src}`} alt={l10n(media.alt, lang)} className="w-full h-full object-cover" />}
     </div>
   );
 }
@@ -63,8 +63,8 @@ export function WhatsNewItems({ items, lang }: { items: WhatsNewItem[]; lang: La
         <li key={i} className="py-3 flex gap-3.5">
           <span className="shrink-0 w-6 h-6 rounded-full bg-accent/10 text-accent text-xs font-semibold flex items-center justify-center mt-0.5">{i + 1}</span>
           <div className="min-w-0">
-            <div className="text-sm font-medium text-ink">{it.title[lang]}</div>
-            <p className="text-sm text-ink-muted leading-relaxed mt-1 [overflow-wrap:anywhere]">{it.body[lang]}</p>
+            <div className="text-sm font-medium text-ink">{l10n(it.title, lang)}</div>
+            <p className="text-sm text-ink-muted leading-relaxed mt-1 [overflow-wrap:anywhere]">{l10n(it.body, lang)}</p>
             {it.media && <WhatsNewMediaView media={it.media} lang={lang} />}
             {it.link && (
               <a
@@ -73,7 +73,7 @@ export function WhatsNewItems({ items, lang }: { items: WhatsNewItem[]; lang: La
                 rel="noreferrer"
                 className="inline-block mt-1.5 text-xs font-medium text-accent hover:underline"
               >
-                {it.link.label[lang]} →
+                {l10n(it.link.label, lang)} →
               </a>
             )}
           </div>
@@ -133,7 +133,7 @@ export default function WhatsNewDialog() {
                   <span className="text-xs text-ink-faint tabular-nums">{entry.date}</span>
                 </div>
               )}
-              <p className="text-sm text-ink-muted leading-relaxed [overflow-wrap:anywhere]">{entry.lead[lang]}</p>
+              <p className="text-sm text-ink-muted leading-relaxed [overflow-wrap:anywhere]">{l10n(entry.lead, lang)}</p>
               {entry.media && <WhatsNewMediaView media={entry.media} lang={lang} />}
               <WhatsNewItems items={entry.items} lang={lang} />
             </li>

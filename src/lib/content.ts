@@ -9,7 +9,7 @@ import { fetchUrlSnapshot, llmCall } from './api';
 import { backgroundCall, apiVisionModels, BACKGROUND_TIMEOUT_MS } from './background-model';
 import { getModelsOnce } from './use-models';
 import { toast, useUiStore } from './ui-store';
-import { t, fmt, useI18n } from '../i18n';
+import { t, fmt, useI18n, LANG_NAME } from '../i18n';
 
 // Content nodes: canvas material (note / file / link). Shared creation and
 // ingestion used by the palette, canvas paste, and canvas drop.
@@ -96,7 +96,7 @@ export function generateMaterialSummary(nodeId: string, name: string, text: stri
   // Labels follow the INTERFACE language (the digest precedent): an English
   // paper on a Chinese map gets a Chinese plaque — the map speaks to its
   // reader, the material keeps its own language inside.
-  const labelLang = useI18n.getState().lang === 'zh' ? 'Chinese' : 'English';
+  const labelLang = LANG_NAME[useI18n.getState().lang];
   backgroundCall([
     { role: 'user', content: `A source material on a thinking map:\n\n[${name}]\n${text.slice(0, 6000)}\n\nCompress it for a map plaque. Output exactly ONE line in the format: topic | takeaway\n\ntopic: the subject as a bare noun phrase. Hard limit: 6 characters for CJK languages, 14 characters otherwise.\n\ntakeaway: what this material contains or claims, one plain clause. Hard limit: 18 characters for CJK languages, 40 characters otherwise.\n\nBoth in ${labelLang} (the reader's interface language), regardless of the material's language. Never use dash characters (—, –, -); use commas or colons instead. Output only that one line.` },
   ]).then(({ text: raw }) => {

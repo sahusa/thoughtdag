@@ -3,7 +3,7 @@ import { Loader2, MessageCircleQuestion, Send, X } from 'lucide-react';
 import { useStore } from '../store';
 import { useUiStore, toast } from '../lib/ui-store';
 import { useProjects } from '../store/projects';
-import { useI18n, useT, fmt } from '../i18n';
+import { useI18n, useT, fmt, enOrZh } from '../i18n';
 import { isImeComposing, generateId } from '../utils';
 import { askCanvas, aliasNodes, answerForCanvas, nodeLabel, type CanvasChatTurn } from '../lib/canvas-chat';
 import { makeNode } from '../lib/import-chat';
@@ -25,7 +25,7 @@ const saveTurns = (projectId: string, turns: CanvasChatTurn[]) => { try { localS
 
 export default function CanvasChat({ open, onClose, onLocate }: { open: boolean; onClose: () => void; onLocate: (id: string) => void }) {
   const t = useT();
-  const lang = useI18n((s) => s.lang);
+  const lang = enOrZh(useI18n((s) => s.lang));
   const projectId = useProjects((s) => s.activeId) ?? 'default';
   const nodes = useStore((s) => s.nodes);
   const edges = useStore((s) => s.edges);
