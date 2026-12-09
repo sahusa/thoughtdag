@@ -1,4 +1,5 @@
-import type { ThoughtNode, ThoughtEdge } from '../types';
+import type { Attachment, ThoughtNode, ThoughtEdge } from '../types';
+import { isNotebook } from './notebook';
 import { generateId, countTokens } from '../utils';
 import { COLORS } from './constants';
 import { placeNewNodes } from './layout';
@@ -240,26 +241,116 @@ export function editMapNode(
   });
 }
 
+/** An attachment as the outline lists it: enough to decide whether to read it. */
+export interface OutlineAttachment {
+  id: string;
+  name: string;
+  /** MIME type as stored (a .md arrives as text/markdown or text/plain). */
+  type: string;
+  /** Length of its readable text in characters; 0 = nothing to read (yet). */
+  chars: number;
+  /** Text still being extracted (PDF): read again in a moment. */
+  extracting?: boolean;
+}
+
 export interface MapOutline {
-  nodes: { id: string; title: string; content: string; parentIds: string[]; authored: boolean }[];
+  nodes: { id: string; title: string; content: string; parentIds: string[]; authored: boolean; attachments?: OutlineAttachment[] }[];
   links: { id: string; source: string; target: string; kind: LinkKind }[];
 }
 
-/** The map as an author reads it: ids, titles, bodies and wiring, nothing about layout. */
+/** An attachment's readable text: what the canvas's own model reads of it.
+    Plain text files are their content; PDFs, HTML, notebooks and images are
+    read through their extracted text (an image without one has no text).
+    Raw payloads (base64, HTML source, notebook JSON) are never returned. */
+export function attachmentText(att: Attachment): string {
+  if (att.type.startsWith('image/') || att.type === 'application/pdf' || att.type === 'text/html' || isNotebook(att)) {
+    return att.extractedText ?? '';
+  }
+  return att.contentInVault ? (att.extractedText ?? '') : att.content;
+}
+
+/** The map as an author reads it: ids, titles, bodies, attached material and wiring, nothing about layout. */
 export function mapOutline(nodes: ThoughtNode[], edges: ThoughtEdge[], maxContent = 2000): MapOutline {
   const structural = structuralOf(edges);
   return {
     nodes: nodes
       .filter((n) => n.data.stepKind !== 'frame')
-      .map((n) => ({
-        id: n.id,
-        title: n.data.question,
-        content: n.data.response.length > maxContent ? `${n.data.response.slice(0, maxContent)}…` : n.data.response,
-        parentIds: structural.filter((e) => e.target === n.id).map((e) => e.source),
-        authored: n.data.authoredBy === AUTHORED_BY,
-      })),
+      .map((n) => {
+        const atts = n.data.attachments ?? [];
+        return {
+          id: n.id,
+          title: n.data.question,
+          content: n.data.response.length > maxContent ? `${n.data.response.slice(0, maxContent)}…` : n.data.response,
+          parentIds: structural.filter((e) => e.target === n.id).map((e) => e.source),
+          authored: n.data.authoredBy === AUTHORED_BY,
+          // listed, not inlined: a long document would swamp every get_map; read_attachment reads it
+          ...(atts.length ? {
+            attachments: atts.map((a) => ({
+              id: a.id,
+              name: a.name,
+              type: a.type,
+              chars: attachmentText(a).length,
+              ...(a.isExtracting ? { extracting: true } : {}),
+            })),
+          } : {}),
+        };
+      }),
     links: edges
       .filter((e) => !e.data?.isWatch)
       .map((e) => ({ id: e.id, source: e.source, target: e.target, kind: e.data?.isCrossLink ? 'reference' as const : 'flow' as const })),
+  };
+}
+
+/** One page of an attachment's readable text. */
+export interface AttachmentPage {
+  nodeId: string;
+  attachmentId: string;
+  name: string;
+  type: string;
+  /** Total characters of readable text. */
+  chars: number;
+  /** Where this page starts, in characters. */
+  offset: number;
+  text: string;
+  /** Where the next page starts; absent on the last page. */
+  nextOffset?: number;
+}
+
+export const ATTACHMENT_PAGE_DEFAULT = 20_000;
+export const ATTACHMENT_PAGE_MAX = 100_000;
+
+/** Read an attachment's text a page at a time: an author reads a long
+    document in several calls instead of one answer too big to use. A page
+    ends at a line break when one is near, so Markdown is not cut mid-line. */
+export function readAttachment(
+  nodes: ThoughtNode[],
+  nodeId: string,
+  attachmentId: string,
+  offset = 0,
+  limit = ATTACHMENT_PAGE_DEFAULT,
+): AttachmentPage {
+  const node = nodes.find((n) => n.id === nodeId);
+  if (!node) throw new MapAuthoringError(`node "${nodeId}" is not on this map`);
+  const att = (node.data.attachments ?? []).find((a) => a.id === attachmentId);
+  if (!att) throw new MapAuthoringError(`node "${nodeId}" has no attachment "${attachmentId}"; get_map lists each node's attachments`);
+  if (!Number.isInteger(offset) || offset < 0) throw new MapAuthoringError('offset must be a whole number, 0 or more');
+  if (!Number.isInteger(limit) || limit < 1) throw new MapAuthoringError('limit must be a whole number, 1 or more');
+  const text = attachmentText(att);
+  if (!text) {
+    throw new MapAuthoringError(att.isExtracting
+      ? `"${att.name}" is still being extracted; try again in a moment`
+      : `"${att.name}" has no readable text (${att.type.startsWith('image/') ? 'an image not yet described' : 'nothing was extracted from it'})`);
+  }
+  if (offset > text.length) throw new MapAuthoringError(`offset ${offset} is past the end (${text.length} characters)`);
+  let end = Math.min(offset + Math.min(limit, ATTACHMENT_PAGE_MAX), text.length);
+  if (end < text.length) {
+    // back up to the last line break in the page's final fifth, if there is one
+    const nl = text.lastIndexOf('\n', end - 1);
+    if (nl >= offset && nl + 1 > end - Math.ceil((end - offset) / 5)) end = nl + 1;
+  }
+  return {
+    nodeId, attachmentId: att.id, name: att.name, type: att.type,
+    chars: text.length, offset, text: text.slice(offset, end),
+    ...(end < text.length ? { nextOffset: end } : {}),
   };
 }

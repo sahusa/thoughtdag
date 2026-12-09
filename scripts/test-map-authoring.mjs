@@ -55,7 +55,7 @@ await build({
 });
 const M = await import(pathToFileURL(bundle).href);
 rmSync(tmp, { recursive: true, force: true });
-const { authorNodes, linkNodes, editMapNode, mapOutline, MapAuthoringError, nodeHeight, makeStore } = M;
+const { authorNodes, linkNodes, editMapNode, mapOutline, readAttachment, MapAuthoringError, nodeHeight, makeStore } = M;
 
 let failures = 0;
 function test(name, fn) {
@@ -195,6 +195,65 @@ test('outline: ids, titles, bodies, parents and link kinds', () => {
   const calvin = o.nodes.find((n) => n.id === a.refs.calvin);
   assert(calvin.parentIds.length === 1, 'a reference counted as a parent');
   assert(o.links.filter((k) => k.kind === 'reference').length === 1 && o.links.length === 5, 'link kinds wrong');
+});
+
+// a node the person made by dropping files on the canvas: no title, no body
+const withFiles = (atts) => {
+  const a = authorNodes([], [], [{ title: 'x' }]);
+  const n = a.nodes[0];
+  return [{ ...n, data: { ...n.data, question: '', response: '', responses: [''], authoredBy: undefined, attachments: atts } }];
+};
+const MD = Array.from({ length: 3000 }, (_, i) => `- linha ${i}: marketing é servir`).join('\n');
+const FILES = [
+  { id: 'md', name: 'isso-e-marketing.md', type: 'text/markdown', size: MD.length, content: MD },
+  { id: 'pdf', name: 'livro.pdf', type: 'application/pdf', size: 9, content: '', contentInVault: true, extractedText: 'Capítulo 1' },
+  { id: 'pdf2', name: 'scan.pdf', type: 'application/pdf', size: 9, content: 'QkFTRTY0', isExtracting: true },
+  { id: 'img', name: 'foto.png', type: 'image/png', size: 9, content: 'iVBORw0K' },
+  { id: 'html', name: 'pagina.html', type: 'text/html', size: 9, content: '<p>oi</p><script>x()</script>', extractedText: 'oi' },
+];
+
+test('outline: a node lists its attachments with readable length, never the payload', () => {
+  const o = mapOutline(withFiles(FILES), []);
+  const atts = o.nodes[0].attachments;
+  assert(atts.length === 5, `listed ${atts?.length}`);
+  const by = Object.fromEntries(atts.map((a) => [a.id, a]));
+  assert(by.md.name === 'isso-e-marketing.md' && by.md.chars === MD.length && by.md.type === 'text/markdown', JSON.stringify(by.md));
+  assert(by.pdf.chars === 'Capítulo 1'.length, 'vaulted pdf: extracted text not counted');
+  assert(by.pdf2.chars === 0 && by.pdf2.extracting === true, 'pdf still extracting not flagged');
+  assert(by.img.chars === 0 && by.html.chars === 2, 'image or html counted their raw payload');
+  assert(!JSON.stringify(o).includes('marketing é servir'), 'document text inlined into the outline');
+  assert(mapOutline(sampleMap().nodes, []).nodes.every((n) => !('attachments' in n)), 'nodes without files carry an attachments key');
+});
+
+test('read_attachment: pages through a long Markdown file, cut at line breaks, nothing lost', () => {
+  const nodes = withFiles(FILES);
+  const id = nodes[0].id;
+  let offset = 0, text = '', pages = 0, page;
+  do {
+    page = readAttachment(nodes, id, 'md', offset, 10_000);
+    assert(page.chars === MD.length && page.offset === offset, 'page header wrong');
+    assert(page.nextOffset === undefined || page.text.endsWith('\n'), `page ${pages} cut mid-line`);
+    text += page.text; offset = page.nextOffset ?? -1; pages++;
+  } while (page.nextOffset !== undefined && pages < 50);
+  assert(text === MD, `reassembled ${text.length} of ${MD.length}`);
+  assert(pages > 1 && pages < 20, `pages: ${pages}`);
+  const whole = readAttachment(nodes, id, 'md');
+  assert(whole.text.length <= 20_000 && whole.nextOffset > 0, 'default page size not applied');
+  assert(readAttachment(nodes, id, 'md', 0, 10_000_000).text.length <= 100_000, 'page cap not applied');
+  assert(readAttachment(nodes, id, 'html').text === 'oi', 'html: raw source returned instead of the extracted text');
+  assert(readAttachment(nodes, id, 'pdf').text === 'Capítulo 1', 'pdf: extracted text not returned');
+});
+
+test('read_attachment: refuses what cannot be read, saying why', () => {
+  const nodes = withFiles(FILES);
+  const id = nodes[0].id;
+  throwsAuthoring(() => readAttachment(nodes, 'nope', 'md'), 'unknown node');
+  throwsAuthoring(() => readAttachment(nodes, id, 'nope'), 'unknown attachment');
+  throwsAuthoring(() => readAttachment(nodes, id, 'img'), 'image without a description');
+  throwsAuthoring(() => readAttachment(nodes, id, 'md', MD.length + 1), 'offset past the end');
+  throwsAuthoring(() => readAttachment(nodes, id, 'md', -1), 'negative offset');
+  throwsAuthoring(() => readAttachment(nodes, id, 'md', 0, 0), 'zero limit');
+  try { readAttachment(nodes, id, 'pdf2'); } catch (e) { assert(/still being extracted/.test(e.message), e.message); }
 });
 
 test('store: one call is one undo step; redo brings it back', () => {

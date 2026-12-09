@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand';
-import { authorNodes, linkNodes, editMapNode, mapOutline, MapAuthoringError } from '../../lib/map-authoring';
+import { authorNodes, linkNodes, editMapNode, mapOutline, readAttachment, MapAuthoringError } from '../../lib/map-authoring';
 import { condenseGuard } from '../../lib/condense-guard';
 import type { StoreState, MapAuthoringSlice } from '../types';
 
@@ -47,4 +47,6 @@ export const createMapAuthoringSlice: StateCreator<StoreState, [], [], MapAuthor
   },
 
   getMapOutline: () => mapOutline(get().nodes, get().edges),
+
+  readMapAttachment: (nodeId, attachmentId, offset, limit) => readAttachment(get().nodes, nodeId, attachmentId, offset, limit),
 });

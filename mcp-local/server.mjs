@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const HOME = process.env.THOUGHTDAG_HOME || join(homedir(), '.thoughtdag');
 const DISCOVERY = join(HOME, 'mcp-bridge.json');
 const CALL_TIMEOUT_MS = Number(process.env.THOUGHTDAG_MCP_TIMEOUT_MS) || 30_000;
@@ -27,6 +27,7 @@ const NOT_RUNNING = 'ThoughtDAG is not running: start it with `npm run dev` in t
 
 const INSTRUCTIONS = `You are drawing a mind map on ThoughtDAG, the person's visual guide to this conversation. They watch it grow in their browser while you talk.
 - Call get_map before your first change and whenever you are unsure what is on the map: build on what is there, never duplicate a concept.
+- Files the person attached to a node (Markdown, text, PDF, ...) are listed under that node's attachments in get_map; read them with read_attachment, following nextOffset until it is absent, before drawing from them.
 - One concept per node: a short title (a few words) and a concise Markdown body (KaTeX math and code blocks render). The body is optional.
 - Hang each node under the node it develops (parentIds). Several parents are allowed when an idea joins several branches.
 - Prefer add_nodes with refs to add a whole branch in one call.
@@ -39,7 +40,7 @@ const parentHelp = 'ids of existing nodes, or refs of earlier nodes in this same
 const TOOLS = [
   {
     name: 'get_map',
-    description: 'Read the map open in ThoughtDAG: its id and name, every node (id, title, Markdown body, parentIds) and every link (flow = solid continuation, reference = dashed relation).',
+    description: 'Read the map open in ThoughtDAG: its id and name, every node (id, title, Markdown body, parentIds, and the files attached to it: id, name, type, chars) and every link (flow = solid continuation, reference = dashed relation). Attached files are listed, not inlined: read them with read_attachment.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
@@ -117,13 +118,29 @@ const TOOLS = [
     annotations: { destructiveHint: true },
   },
   {
+    name: 'read_attachment',
+    description: 'Read the text of a file attached to a node (ids from get_map), a page at a time. Markdown and text files come back as written; PDFs, web pages, notebooks and images as their extracted text. When the answer has nextOffset, call again with offset = nextOffset to read on.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        nodeId: { type: 'string' },
+        attachmentId: { type: 'string' },
+        offset: { type: 'integer', minimum: 0, description: 'character to start at (default 0)' },
+        limit: { type: 'integer', minimum: 1, maximum: 100000, description: 'most characters to return (default 20000)' },
+      },
+      required: ['nodeId', 'attachmentId'],
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'focus_node',
     description: 'Center the person\'s view on a node, e.g. when the conversation comes back to it. Their own selection is left alone.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
   },
 ];
 
-// tool → bridge command; writes carry the id of the map this session last saw
+// tool → bridge command; writes (and reads of one node's material) carry the
+// id of the map this session last saw
 const OPS = {
   get_map: { op: 'get_map' },
   list_maps: { op: 'list_maps' },
@@ -134,6 +151,7 @@ const OPS = {
   edit_node: { op: 'edit_node', write: true },
   delete_node: { op: 'delete_node', write: true },
   focus_node: { op: 'focus_node', write: true },
+  read_attachment: { op: 'read_attachment', write: true },
 };
 
 /** The map this session last read or opened. A write names it, so if the

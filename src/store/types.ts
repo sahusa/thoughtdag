@@ -1,5 +1,5 @@
 import type { ThoughtNode, ThoughtEdge, Highlight, Attachment, CanvasEvent, CanvasOp, Ladder } from '../types';
-import type { AuthoredNodeSpec, LinkKind, MapOutline } from '../lib/map-authoring';
+import type { AttachmentPage, AuthoredNodeSpec, LinkKind, MapOutline } from '../lib/map-authoring';
 
 export interface StaleVerdict { fp: string; p: number; changed: string[] }
 export interface Snapshot {
@@ -151,6 +151,8 @@ export interface MapAuthoringSlice {
   linkAuthoredNodes: (sourceId: string, targetId: string, kind?: LinkKind) => { edgeId: string; created: boolean };
   editAuthoredNode: (nodeId: string, patch: { title?: string; content?: string }) => void;
   getMapOutline: () => MapOutline;
+  /** One page of an attachment's readable text; throws MapAuthoringError when there is none. */
+  readMapAttachment: (nodeId: string, attachmentId: string, offset?: number, limit?: number) => AttachmentPage;
 }
 
 export type StoreState = HistorySlice & NodeSlice & LlmSlice & RoleSlice & HighlightSlice & AttachmentSlice & EvaluatorSlice & EventSlice & MapAuthoringSlice;

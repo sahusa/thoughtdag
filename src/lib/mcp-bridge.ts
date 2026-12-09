@@ -122,6 +122,16 @@ const COMMANDS: Record<string, (a: Args) => unknown | Promise<unknown>> = {
     return { removed };
   },
 
+  read_attachment: (a) => {
+    onMap(a);
+    const num = (key: string): number | undefined => {
+      const v = a[key];
+      if (v === undefined || v === null) return undefined;
+      return typeof v === 'number' ? v : fail(`${key} must be a number`);
+    };
+    return useStore.getState().readMapAttachment(str(a, 'nodeId')!, str(a, 'attachmentId')!, num('offset'), num('limit'));
+  },
+
   focus_node: (a) => {
     onMap(a);
     const id = str(a, 'id')!;
