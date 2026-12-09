@@ -43,6 +43,8 @@ else {
   // Browsers grant it silently based on engagement; a refusal is harmless.
   if (navigator.storage?.persist) void navigator.storage.persist()
   void import('./lib/local-backup').then((m) => m.bootAutoBackup())
+  // dev server only: a terminal LLM can author this canvas over the local MCP bridge (mcp-local/)
+  if (import.meta.env.DEV) void import('./lib/mcp-bridge')
 }
 
 // A long-lived tab keeps running the bundle it loaded; nudge when a newer
