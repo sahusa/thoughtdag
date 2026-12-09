@@ -18,7 +18,8 @@ export const createMapAuthoringSlice: StateCreator<StoreState, [], [], MapAuthor
     const { nodes, edges } = get();
     const r = authorNodes(nodes, edges, specs);
     get().pushHistory();
-    set({ nodes: r.nodes, edges: r.edges, selectedNodeId: r.ids[r.ids.length - 1], selectedNodeIds: [] });
+    // the selection stays the person's: an author never moves it
+    set({ nodes: r.nodes, edges: r.edges });
     for (const id of r.ids) get().logEvent('ask', id, { authored: true });
     get().pushHistory();
     return { ids: r.ids, refs: r.refs };

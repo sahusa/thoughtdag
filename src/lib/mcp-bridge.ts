@@ -51,10 +51,11 @@ function onMap(a: Args) {
 
 const nodeExists = (id: string) => useStore.getState().nodes.some((n) => n.id === id) || fail(`node "${id}" is not on this map`);
 
-const focus = (id: string) => {
-  useStore.getState().setSelectedNodeId(id);
-  useUiStore.getState().setArrivalFocusNodeId(id);
-};
+// Center the view on a node and leave the selection alone: selecting turns on
+// the canvas's context focus (everything outside the node's context dims),
+// which on a mind map reads as "these ideas don't count"; and the selection
+// is the person's, not the author's.
+const focus = (id: string) => useUiStore.getState().setArrivalFocusNodeId(id);
 
 const COMMANDS: Record<string, (a: Args) => unknown | Promise<unknown>> = {
   get_map: () => ({ map: activeMap(), ...useStore.getState().getMapOutline() }),

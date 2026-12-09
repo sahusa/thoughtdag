@@ -41,6 +41,7 @@
     "test:host-guard": "node scripts/test-host-guard.mjs",
     "test:map-authoring": "node scripts/test-map-authoring.mjs",
     "test:mcp-bridge": "node scripts/test-mcp-bridge.mjs",
+    "test:mcp-server": "node scripts/test-mcp-server.mjs",
     "test:all": "node scripts/test-all.mjs",
     "desktop:why": "esbuild cli/src/lib.ts --bundle --platform=node --format=esm --target=node20 --define:import.meta.env={} --outfile=desktop/why.mjs --log-level=warning"
   },
