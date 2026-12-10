@@ -102,6 +102,19 @@ const COMMANDS: Record<string, (a: Args) => unknown | Promise<unknown>> = {
     return useStore.getState().linkAuthoredNodes(str(a, 'source')!, str(a, 'target')!, kind);
   },
 
+  unlink: (a) => {
+    onMap(a);
+    return useStore.getState().unlinkAuthoredNodes(str(a, 'source')!, str(a, 'target')!);
+  },
+
+  frame_branch: (a) => {
+    onMap(a);
+    const rootId = str(a, 'rootId')!;
+    const r = useStore.getState().frameAuthoredBranch(rootId, str(a, 'title')!, str(a, 'color', false) ?? 'gray');
+    if (a.focus !== false) focus(rootId);
+    return r;
+  },
+
   edit_node: (a) => {
     onMap(a);
     const id = str(a, 'id')!;
@@ -119,6 +132,8 @@ const COMMANDS: Record<string, (a: Args) => unknown | Promise<unknown>> = {
     if (a.withDescendants === true) s.deleteNode(id); else s.batchDelete([id]);
     const removed = before - useStore.getState().nodes.length;
     if (removed === 0) fail('the canvas is busy; nothing was deleted');
+    // a framed branch closes up around the gap
+    useStore.getState().arrangeFrames();
     return { removed };
   },
 

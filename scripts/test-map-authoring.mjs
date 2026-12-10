@@ -33,6 +33,7 @@ await build({
       import { createHistorySlice } from './history';
       import { createMapAuthoringSlice } from './map-authoring';
       export * from '../../lib/map-authoring';
+      export * from '../../lib/frame-layout';
       export { nodeHeight } from '../../lib/layout';
       export const makeStore = () => create((set, get, api) => ({
         ...createHistorySlice(set, get, api),
@@ -55,7 +56,7 @@ await build({
 });
 const M = await import(pathToFileURL(bundle).href);
 rmSync(tmp, { recursive: true, force: true });
-const { authorNodes, linkNodes, editMapNode, mapOutline, readAttachment, MapAuthoringError, nodeHeight, makeStore } = M;
+const { authorNodes, linkNodes, unlinkNodes, frameBranch, arrangeFramedBranches, editMapNode, mapOutline, readAttachment, MapAuthoringError, nodeHeight, makeStore } = M;
 
 let failures = 0;
 function test(name, fn) {
@@ -286,6 +287,128 @@ test('store: a refused call changes nothing and records no step', () => {
   globalThis.__condensing = false;
   const after = s.getState();
   assert(after.nodes === before.nodes && after.edges === before.edges && after.historyIndex === before.h, 'state or history changed');
+});
+
+
+// ── framed branches ──
+// A mind map: one objective, three themes with several leaves each, one
+// theme with a sub-branch, and one leaf hanging from two themes.
+function themedMap() {
+  return authorNodes([], [], [
+    { ref: 'goal', title: 'Objective' },
+    { ref: 'a', title: 'Theme A', parentIds: ['goal'] },
+    { ref: 'b', title: 'Theme B', parentIds: ['goal'] },
+    { ref: 'c', title: 'Theme C', parentIds: ['goal'] },
+    ...[1, 2, 3, 4, 5].map((i) => ({ ref: `a${i}`, title: `A ${i}`, content: 'x'.repeat(i * 90), parentIds: ['a'] })),
+    ...[1, 2, 3, 4].map((i) => ({ ref: `b${i}`, title: `B ${i}`, parentIds: ['b'] })),
+    { ref: 'c1', title: 'C 1', parentIds: ['c'] },
+    { ref: 'c11', title: 'C 1.1', parentIds: ['c1'] },
+    { ref: 'c12', title: 'C 1.2', content: 'y'.repeat(600), parentIds: ['c1'] },
+    { ref: 'shared', title: 'Shared', parentIds: ['b', 'c'] },
+  ], ids);
+}
+const rectOf = (n) => ({ x: n.position.x, y: n.position.y, w: n.width, h: n.height });
+const inside = (node, f) => node.position.x >= f.x && node.position.x + W <= f.x + f.w
+  && node.position.y >= f.y && node.position.y + nodeHeight(node) <= f.y + f.h;
+function framedThemes() {
+  const m = themedMap();
+  let { nodes } = m;
+  const frames = {};
+  for (const [k, color] of [['a', 'sky'], ['b', 'green'], ['c', 'amber']]) {
+    const r = frameBranch(nodes, m.edges, m.refs[k], `Frame ${k}`, color, ids);
+    nodes = r.nodes; frames[k] = r.frameId;
+  }
+  return { ...m, nodes, frames };
+}
+
+test('frame_branch: each branch sits inside its own frame, frames never overlap', () => {
+  const m = framedThemes();
+  const f = Object.fromEntries(Object.entries(m.frames).map(([k, id]) => [k, rectOf(byId(m.nodes, id))]));
+  const members = { a: ['a', 'a1', 'a2', 'a3', 'a4', 'a5'], b: ['b', 'b1', 'b2', 'b3', 'b4', 'shared'], c: ['c', 'c1', 'c11', 'c12'] };
+  for (const [k, refs] of Object.entries(members)) for (const r of refs) {
+    const n = byId(m.nodes, m.refs[r]);
+    assert(inside(n, f[k]), `${n.data.question} not inside frame ${k}`);
+    for (const other of Object.keys(f)) if (other !== k) assert(!inside(n, f[other]), `${n.data.question} also inside frame ${other}`);
+  }
+  const keys = Object.keys(f);
+  for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
+    const p = f[keys[i]], q = f[keys[j]];
+    assert(p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, `frames ${keys[i]} and ${keys[j]} overlap`);
+  }
+  assert(!inside(byId(m.nodes, m.refs.goal), f.a), 'the objective was pulled into a frame');
+});
+
+test('frame_branch: arrows still point down, an only child stays in its column, no cards overlap', () => {
+  const m = framedThemes();
+  const cards = m.nodes.filter((n) => n.data.stepKind !== 'frame');
+  for (const e of m.edges.filter((e) => !e.data?.isCrossLink)) {
+    const p = byId(m.nodes, e.source), c = byId(m.nodes, e.target);
+    if (e.source === m.refs.c && e.target === m.refs.shared) continue; // the second parent of a merge, in another frame
+    assert(c.position.y >= p.position.y + nodeHeight(p), `${c.data.question} not below ${p.data.question}`);
+  }
+  const c = byId(m.nodes, m.refs.c), c1 = byId(m.nodes, m.refs.c1);
+  assert(c1.position.x === c.position.x, 'an only child left its parent\'s column');
+  for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) {
+    assert(!overlaps(cards[i], cards[j]), `${cards[i].data.question} overlaps ${cards[j].data.question}`);
+  }
+  const a = byId(m.nodes, m.refs.a);
+  const rowA = ['a1', 'a2', 'a3', 'a4', 'a5'].map((r) => byId(m.nodes, m.refs[r]).position.x);
+  assert(new Set(rowA).size <= 3 && Math.min(...rowA) === a.position.x, `leaves of A not in a grid of three under it: ${rowA}`);
+});
+
+test('frame_branch: framed blocks hang below the objective, in the order the themes were written', () => {
+  const m = framedThemes();
+  const goal = byId(m.nodes, m.refs.goal);
+  const fr = ['a', 'b', 'c'].map((k) => rectOf(byId(m.nodes, m.frames[k])));
+  for (const r of fr) assert(r.y >= goal.position.y + nodeHeight(goal), 'a frame starts above the objective\'s bottom');
+  assert(fr[0].x < fr[1].x && fr[1].x < fr[2].x, `frames out of order: ${fr.map((r) => r.x)}`);
+});
+
+test('frame_branch: again on the same head retitles and recolors, nesting and bad input refused', () => {
+  const m = framedThemes();
+  const r = frameBranch(m.nodes, m.edges, m.refs.a, 'Renamed', 'rose', ids);
+  assert(!r.created && r.frameId === m.frames.a, 'a second frame was made');
+  const f = byId(r.nodes, m.frames.a);
+  assert(f.data.question === 'Renamed' && f.data.frameColor === 'rose', 'not retitled');
+  assert(r.nodes.filter((n) => n.data.stepKind === 'frame').length === 3, 'frame count changed');
+  throwsAuthoring(() => frameBranch(m.nodes, m.edges, m.refs.c1, 'Inner', 'gray', ids), 'nested inside a framed branch');
+  throwsAuthoring(() => frameBranch(m.nodes, m.edges, m.refs.goal, 'Outer', 'gray', ids), 'holding a framed branch');
+  throwsAuthoring(() => frameBranch(m.nodes, m.edges, 'nope', 'X', 'gray', ids), 'unknown head');
+  throwsAuthoring(() => frameBranch(m.nodes, m.edges, m.refs.a, ' ', 'gray', ids), 'empty title');
+  throwsAuthoring(() => frameBranch(m.nodes, m.edges, m.refs.a, 'X', 'purple', ids), 'unknown color');
+  const o = mapOutline(m.nodes, m.edges);
+  assert(o.frames.length === 3 && o.frames.some((x) => x.rootId === m.refs.b && x.color === 'green'), 'outline frames wrong');
+  assert(!o.nodes.some((n) => n.id === m.frames.a), 'a frame listed as a node');
+});
+
+test('no frames, no change: the arrangement leaves an unframed map exactly as it was', () => {
+  const m = themedMap();
+  assert(arrangeFramedBranches(m.nodes, m.edges) === m.nodes, 'unframed map rearranged');
+});
+
+test('store: a node added to a framed branch joins its frame; unlink removes a link, one undo step each', () => {
+  const s = makeStore();
+  s.getState().pushHistory();
+  const r = s.getState().addAuthoredNodes([
+    { ref: 'goal', title: 'Objective' },
+    { ref: 'a', title: 'A', parentIds: ['goal'] },
+    { ref: 'b', title: 'B', parentIds: ['goal'] },
+    { title: 'A 1', parentIds: ['a'] },
+    { ref: 'b1', title: 'B 1', parentIds: ['b', 'a'] },
+  ]);
+  const fa = s.getState().frameAuthoredBranch(r.refs.a, 'A', 'sky').frameId;
+  const fb = s.getState().frameAuthoredBranch(r.refs.b, 'B', 'green').frameId;
+  const added = s.getState().addAuthoredNodes([{ title: 'A 2', content: 'z'.repeat(400), parentIds: [r.refs.a] }]).ids[0];
+  const frame = (id) => rectOf(byId(s.getState().nodes, id));
+  assert(inside(byId(s.getState().nodes, added), frame(fa)), 'new node outside its frame');
+  assert(inside(byId(s.getState().nodes, r.refs.b1), frame(fb)), 'B 1 not with its first parent');
+  const h = s.getState().historyIndex;
+  const { removed } = s.getState().unlinkAuthoredNodes(r.refs.a, r.refs.b1);
+  assert(removed.length === 1 && !s.getState().edges.some((e) => e.source === r.refs.a && e.target === r.refs.b1), 'link not removed');
+  throwsAuthoring(() => s.getState().unlinkAuthoredNodes(r.refs.a, r.refs.b1), 'unlink of a missing link');
+  throwsAuthoring(() => unlinkNodes(s.getState().nodes, s.getState().edges, 'nope', r.refs.a), 'unlink of an unknown node');
+  s.getState().undo();
+  assert(s.getState().edges.some((e) => e.source === r.refs.a && e.target === r.refs.b1) && s.getState().historyIndex === h, 'unlink was not one undo step');
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

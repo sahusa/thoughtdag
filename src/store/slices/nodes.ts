@@ -3,6 +3,7 @@ import type { ThoughtNode, ThoughtEdge } from '../../types';
 import { generateId, countTokens } from '../../utils';
 import { COLORS } from '../../lib/constants';
 import { healLegacyNoteEdges, autoLayout, placeNewNodes, estimateNodeHeight, nodeHeight } from '../../lib/layout';
+import { arrangeFramedBranches } from '../../lib/frame-layout';
 import { clearNodesScrollOffsets, clearVersionScrollOffsetsFrom } from '../../lib/scroll-memory';
 import { getDescendantIds, walkUpAncestors } from '../../lib/graph';
 import { referenceBlockContent, upstreamFingerprint, buildContext } from '../context-builder';
@@ -418,7 +419,8 @@ export const createNodeSlice: StateCreator<StoreState, [], [], NodeSlice> = (set
       // sat INSIDE the chain) — otherwise no relayout could ever fix
       // those canvases and the button would look broken
       const edges = healLegacyNoteEdges(state.nodes, state.edges);
-      return { nodes: autoLayout(state.nodes, edges), edges };
+      // framed branches keep their blocks: the frames hold them, not the columns
+      return { nodes: arrangeFramedBranches(autoLayout(state.nodes, edges), edges), edges };
     });
     get().pushHistory();
   },

@@ -150,6 +150,12 @@ export interface MapAuthoringSlice {
   /** Wire two nodes: 'flow' = solid continuation (cycle-guarded), 'reference' = dashed (default). */
   linkAuthoredNodes: (sourceId: string, targetId: string, kind?: LinkKind) => { edgeId: string; created: boolean };
   editAuthoredNode: (nodeId: string, patch: { title?: string; content?: string }) => void;
+  /** Remove the link(s) from source to target; throws MapAuthoringError when there is none. */
+  unlinkAuthoredNodes: (sourceId: string, targetId: string) => { removed: string[] };
+  /** Put a branch in a titled, colored frame (or retitle/recolor its frame) and lay it out inside. */
+  frameAuthoredBranch: (rootId: string, title: string, color?: string) => { frameId: string; created: boolean };
+  /** Lay the framed branches out again (after a change made outside the authoring actions). */
+  arrangeFrames: () => void;
   getMapOutline: () => MapOutline;
   /** One page of an attachment's readable text; throws MapAuthoringError when there is none. */
   readMapAttachment: (nodeId: string, attachmentId: string, offset?: number, limit?: number) => AttachmentPage;

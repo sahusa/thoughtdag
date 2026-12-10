@@ -1,7 +1,8 @@
 import type { Attachment, ThoughtNode, ThoughtEdge } from '../types';
 import { isNotebook } from './notebook';
 import { generateId, countTokens } from '../utils';
-import { COLORS } from './constants';
+import { COLORS, FRAME_COLORS } from './constants';
+import { arrangeFramedBranches, branchMembers, ownerOf } from './frame-layout';
 import { placeNewNodes } from './layout';
 import { selectionSinks, walkUpAncestors } from './graph';
 import { pruneHighlights } from './highlight-match';
@@ -241,6 +242,78 @@ export function editMapNode(
   });
 }
 
+/** Remove the link(s) running from source to target, solid or dashed. A node
+ *  left with no parent becomes a root of its own. */
+export function unlinkNodes(
+  nodes: ThoughtNode[],
+  edges: ThoughtEdge[],
+  sourceId: string,
+  targetId: string,
+): { edges: ThoughtEdge[]; removed: string[] } {
+  if (!nodes.some((n) => n.id === sourceId)) throw new MapAuthoringError(`source "${sourceId}" is not on this map`);
+  if (!nodes.some((n) => n.id === targetId)) throw new MapAuthoringError(`target "${targetId}" is not on this map`);
+  const removed = edges.filter((e) => e.source === sourceId && e.target === targetId && !e.data?.isWatch).map((e) => e.id);
+  if (removed.length === 0) throw new MapAuthoringError(`there is no link from "${sourceId}" to "${targetId}"`);
+  return { edges: edges.filter((e) => !removed.includes(e.id)), removed };
+}
+
+/** The frame colors an author may name (FRAME_COLORS keys). */
+export const FRAME_COLOR_NAMES = Object.keys(FRAME_COLORS);
+
+/**
+ * Put a branch in a frame: a titled, colored region holding the head and
+ * every node below it, laid out as a block of its own (lib/frame-layout).
+ * Framing a head that already has a frame changes that frame's title and
+ * color. Branches do not nest: a head inside another framed branch, or one
+ * holding another framed head, is refused.
+ */
+export function frameBranch(
+  nodes: ThoughtNode[],
+  edges: ThoughtEdge[],
+  rootId: string,
+  title: string,
+  color: string = 'gray',
+  newId: () => string = generateId,
+): { nodes: ThoughtNode[]; frameId: string; created: boolean } {
+  const head = nodes.find((n) => n.id === rootId);
+  if (!head) throw new MapAuthoringError(`node "${rootId}" is not on this map`);
+  if (['note', 'file', 'link', 'frame'].includes(head.data.stepKind ?? '')) throw new MapAuthoringError(`"${rootId}" is not a concept node`);
+  const name = typeof title === 'string' ? title.trim() : '';
+  if (!name) throw new MapAuthoringError('title is required');
+  if (!FRAME_COLOR_NAMES.includes(color)) throw new MapAuthoringError(`color must be one of ${FRAME_COLOR_NAMES.join(', ')}`);
+
+  const existing = nodes.find((n) => n.data.stepKind === 'frame' && n.data.frameRootId === rootId);
+  if (!existing) {
+    const owner = ownerOf(nodes, edges);
+    const heads = new Set(nodes.filter((n) => n.data.stepKind === 'frame' && n.data.frameRootId).map((n) => n.data.frameRootId!));
+    for (let up = owner.get(rootId); up; up = owner.get(up)) {
+      if (heads.has(up)) throw new MapAuthoringError(`"${rootId}" is already inside the framed branch of "${up}"`);
+    }
+    const kids = new Map<string, string[]>();
+    for (const [c, p] of owner) kids.set(p, [...(kids.get(p) ?? []), c]);
+    const inner = branchMembers(rootId, kids).find((id) => id !== rootId && heads.has(id));
+    if (inner) throw new MapAuthoringError(`the branch of "${rootId}" holds "${inner}", which has a frame of its own`);
+  }
+
+  const frameId = existing?.id ?? newId();
+  const next = existing
+    ? nodes.map((n) => (n.id === frameId ? { ...n, data: { ...n.data, question: name, frameColor: color } } : n))
+    : [...nodes, {
+        id: frameId, type: 'thought', position: { ...head.position }, width: 640, height: 420, zIndex: -1, dragHandle: '.drag-handle',
+        data: {
+          question: name, stepKind: 'frame' as const, frameColor: color, frameRootId: rootId,
+          // the frame and its branch move together
+          frameCarry: true,
+          response: '', responses: [], responseIndex: -1,
+          isCollapsed: false, isEditing: false, isEditingResponse: false, isLoading: false,
+          tokenCount: 0, highlights: [], highlightMode: 'tag' as const,
+          attachments: [], excludedAttachmentIds: [], includedAttachmentIds: [],
+          roleMode: 'inherit' as const, isRoot: false, isBranch: false,
+        },
+      } satisfies ThoughtNode];
+  return { nodes: arrangeFramedBranches(next, edges), frameId, created: !existing };
+}
+
 /** An attachment as the outline lists it: enough to decide whether to read it. */
 export interface OutlineAttachment {
   id: string;
@@ -256,6 +329,8 @@ export interface OutlineAttachment {
 export interface MapOutline {
   nodes: { id: string; title: string; content: string; parentIds: string[]; authored: boolean; attachments?: OutlineAttachment[] }[];
   links: { id: string; source: string; target: string; kind: LinkKind }[];
+  /** Framed branches: the frame's id, title, color and the branch head it holds. */
+  frames?: { id: string; title: string; color: string; rootId: string }[];
 }
 
 /** An attachment's readable text: what the canvas's own model reads of it.
@@ -272,6 +347,9 @@ export function attachmentText(att: Attachment): string {
 /** The map as an author reads it: ids, titles, bodies, attached material and wiring, nothing about layout. */
 export function mapOutline(nodes: ThoughtNode[], edges: ThoughtEdge[], maxContent = 2000): MapOutline {
   const structural = structuralOf(edges);
+  const frames = nodes
+    .filter((n) => n.data.stepKind === 'frame' && n.data.frameRootId)
+    .map((n) => ({ id: n.id, title: n.data.question, color: n.data.frameColor ?? 'gray', rootId: n.data.frameRootId! }));
   return {
     nodes: nodes
       .filter((n) => n.data.stepKind !== 'frame')
@@ -298,6 +376,7 @@ export function mapOutline(nodes: ThoughtNode[], edges: ThoughtEdge[], maxConten
     links: edges
       .filter((e) => !e.data?.isWatch)
       .map((e) => ({ id: e.id, source: e.source, target: e.target, kind: e.data?.isCrossLink ? 'reference' as const : 'flow' as const })),
+    ...(frames.length ? { frames } : {}),
   };
 }
 

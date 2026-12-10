@@ -334,6 +334,9 @@ export interface ThoughtData extends Record<string, unknown> {
       in `question`. Absent on old snapshots and non-HTML fetches. */
   linkSnapshotHtml?: string;
   frameColor?: string; // frame node: fixed-palette color token (wayfinding, not decoration)
+  /** frame node: the branch head it wraps (lib/frame-layout). Set = the frame holds that node and
+      all it owns, and the branch is laid out inside it; absent = a free region the person drew. */
+  frameRootId?: string;
   frameCarry?: boolean; // frame node: dragging carries contained nodes (absent = true; new frames start false so they can be adjusted into place first)
   instruction?: string; // paradigm body: the prompt (prompt node) or operator guidance (human node)
   fanoutRoles?: { name: string; prompt: string }[]; // role list carried by fanout steps/placeholders

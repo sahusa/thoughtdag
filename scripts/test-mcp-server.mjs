@@ -83,7 +83,7 @@ await test('initialize: names itself and carries the drawing instructions', asyn
 await test('tools/list: the ten map tools, each with an object schema', async () => {
   const { tools } = (await rpc('tools/list', {})).result;
   const names = tools.map((t) => t.name).sort().join(',');
-  assert(names === 'add_nodes,create_map,delete_node,edit_node,focus_node,get_map,link_nodes,list_maps,open_map,read_attachment', names);
+  assert(names === 'add_nodes,create_map,delete_node,edit_node,focus_node,frame_branch,get_map,link_nodes,list_maps,open_map,read_attachment,unlink_nodes', names);
   for (const t of tools) assert(t.description && t.inputSchema?.type === 'object', `${t.name} schema`);
 });
 
@@ -118,8 +118,10 @@ await test('writes name the map last seen; tool names map to bridge commands', a
   await tool('delete_node', { id: 'n1' });
   await tool('focus_node', { id: 'n2' });
   await tool('read_attachment', { nodeId: 'n2', attachmentId: 'a1', offset: 0 });
+  await tool('unlink_nodes', { source: 'n1', target: 'n2' });
+  await tool('frame_branch', { rootId: 'n1', title: 'Tema', color: 'sky' });
   const ops = seen.map((c) => c.op).join(',');
-  assert(ops === 'add_nodes,link,edit_node,delete_node,focus_node,read_attachment', ops);
+  assert(ops === 'add_nodes,link,edit_node,delete_node,focus_node,read_attachment,unlink,frame_branch', ops);
   assert(seen.every((c) => c.args.mapId === 'm1'), `mapId: ${seen.map((c) => c.args.mapId)}`);
   assert(seen[0].args.nodes[0].title === 'Força', 'args not passed through');
 });

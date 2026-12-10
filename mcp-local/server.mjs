@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const HOME = process.env.THOUGHTDAG_HOME || join(homedir(), '.thoughtdag');
 const DISCOVERY = join(HOME, 'mcp-bridge.json');
 const CALL_TIMEOUT_MS = Number(process.env.THOUGHTDAG_MCP_TIMEOUT_MS) || 30_000;
@@ -32,6 +32,7 @@ const INSTRUCTIONS = `You are drawing a mind map on ThoughtDAG, the person's vis
 - Hang each node under the node it develops (parentIds). Several parents are allowed when an idea joins several branches.
 - Prefer add_nodes with refs to add a whole branch in one call.
 - link_nodes kind "reference" (dashed) relates two ideas without one continuing the other; "flow" (solid) means the target continues from the source.
+- When the map has several themes, give each its own branch and put each in a frame (frame_branch) with a distinct color: the person reads the map region by region. Keep one parent per node and relate ideas across branches with reference links, sparingly; unlink_nodes removes a link that crosses the map for nothing.
 - Keep the map in step with the conversation: edit a node when an idea is refined, delete one when it turned out wrong. Ask before deleting a subtree.
 - Write titles and bodies in the language the person is using.`;
 
@@ -40,7 +41,7 @@ const parentHelp = 'ids of existing nodes, or refs of earlier nodes in this same
 const TOOLS = [
   {
     name: 'get_map',
-    description: 'Read the map open in ThoughtDAG: its id and name, every node (id, title, Markdown body, parentIds, and the files attached to it: id, name, type, chars) and every link (flow = solid continuation, reference = dashed relation). Attached files are listed, not inlined: read them with read_attachment.',
+    description: 'Read the map open in ThoughtDAG: its id and name, every node (id, title, Markdown body, parentIds, and the files attached to it: id, name, type, chars), every link (flow = solid continuation, reference = dashed relation) and the frames (id, title, color, rootId = the branch head each holds). Attached files are listed, not inlined: read them with read_attachment.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
@@ -99,6 +100,29 @@ const TOOLS = [
     },
   },
   {
+    name: 'unlink_nodes',
+    description: 'Remove the link from source to target, solid or dashed. A node left with no parent becomes a root of its own; give it a parent with link_nodes kind "flow" if it should hang somewhere. The person can undo it in ThoughtDAG.',
+    inputSchema: {
+      type: 'object',
+      properties: { source: { type: 'string' }, target: { type: 'string' } },
+      required: ['source', 'target'],
+    },
+  },
+  {
+    name: 'frame_branch',
+    description: 'Put a branch in a frame: a titled, colored region holding the node rootId and every node below it. ThoughtDAG lays each framed branch out as a compact block inside its frame (children in a grid under their parent) and keeps it so as nodes are added, edited or removed; the framed blocks stand side by side under the node they hang from. Calling it again for the same rootId changes the title or color. Frames do not nest. Remove a frame with delete_node on its id (the nodes stay).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        rootId: { type: 'string', description: 'the head node of the branch' },
+        title: { type: 'string', description: 'the region name shown on the frame' },
+        color: { type: 'string', enum: ['gray', 'violet', 'amber', 'green', 'sky', 'rose'], description: 'default gray' },
+        focus: { type: 'boolean', description: 'move the view to the branch head (default true)' },
+      },
+      required: ['rootId', 'title'],
+    },
+  },
+  {
     name: 'edit_node',
     description: 'Change a node\'s title and/or Markdown body. Give at least one.',
     inputSchema: {
@@ -148,6 +172,8 @@ const OPS = {
   open_map: { op: 'open_map' },
   add_nodes: { op: 'add_nodes', write: true },
   link_nodes: { op: 'link', write: true },
+  unlink_nodes: { op: 'unlink', write: true },
+  frame_branch: { op: 'frame_branch', write: true },
   edit_node: { op: 'edit_node', write: true },
   delete_node: { op: 'delete_node', write: true },
   focus_node: { op: 'focus_node', write: true },

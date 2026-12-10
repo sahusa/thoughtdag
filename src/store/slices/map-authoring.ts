@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand';
-import { authorNodes, linkNodes, editMapNode, mapOutline, readAttachment, MapAuthoringError } from '../../lib/map-authoring';
+import { authorNodes, linkNodes, unlinkNodes, editMapNode, frameBranch, mapOutline, readAttachment, MapAuthoringError } from '../../lib/map-authoring';
+import { arrangeFramedBranches } from '../../lib/frame-layout';
 import { condenseGuard } from '../../lib/condense-guard';
 import type { StoreState, MapAuthoringSlice } from '../types';
 
@@ -19,7 +20,8 @@ export const createMapAuthoringSlice: StateCreator<StoreState, [], [], MapAuthor
     const r = authorNodes(nodes, edges, specs);
     get().pushHistory();
     // the selection stays the person's: an author never moves it
-    set({ nodes: r.nodes, edges: r.edges });
+    // on a map with framed branches a new node joins its branch's block
+    set({ nodes: arrangeFramedBranches(r.nodes, r.edges), edges: r.edges });
     for (const id of r.ids) get().logEvent('ask', id, { authored: true });
     get().pushHistory();
     return { ids: r.ids, refs: r.refs };
@@ -31,7 +33,7 @@ export const createMapAuthoringSlice: StateCreator<StoreState, [], [], MapAuthor
     const r = linkNodes(nodes, edges, sourceId, targetId, kind);
     if (!r.created) return { edgeId: r.edgeId, created: false };
     get().pushHistory();
-    set({ edges: r.edges });
+    set({ edges: r.edges, nodes: arrangeFramedBranches(nodes, r.edges) });
     get().logEvent('connect', r.edgeId, { authored: true });
     get().pushHistory();
     return { edgeId: r.edgeId, created: true };
@@ -41,8 +43,39 @@ export const createMapAuthoringSlice: StateCreator<StoreState, [], [], MapAuthor
     guard();
     const nodes = editMapNode(get().nodes, nodeId, patch);
     get().pushHistory();
-    set({ nodes });
+    // a new body changes the card's height, and so its block
+    set({ nodes: arrangeFramedBranches(nodes, get().edges) });
     get().logEvent(patch.content !== undefined ? 'edit-response' : 'edit-question', nodeId, { authored: true });
+    get().pushHistory();
+  },
+
+  unlinkAuthoredNodes: (sourceId, targetId) => {
+    guard();
+    const { nodes, edges } = get();
+    const r = unlinkNodes(nodes, edges, sourceId, targetId);
+    get().pushHistory();
+    set({ edges: r.edges, nodes: arrangeFramedBranches(nodes, r.edges) });
+    for (const id of r.removed) get().logEvent('disconnect', id, { authored: true });
+    get().pushHistory();
+    return { removed: r.removed };
+  },
+
+  frameAuthoredBranch: (rootId, title, color) => {
+    guard();
+    const r = frameBranch(get().nodes, get().edges, rootId, title, color);
+    get().pushHistory();
+    set({ nodes: r.nodes });
+    // no event: a frame is wayfinding, like a drag, not a change of thought
+    get().pushHistory();
+    return { frameId: r.frameId, created: r.created };
+  },
+
+  arrangeFrames: () => {
+    const { nodes, edges } = get();
+    const next = arrangeFramedBranches(nodes, edges);
+    if (next === nodes || next.every((n, i) => n === nodes[i])) return;
+    get().pushHistory();
+    set({ nodes: next });
     get().pushHistory();
   },
 
