@@ -8,9 +8,15 @@ import { create } from 'zustand';
 
 export type Lighting = 'light' | 'dark' | 'system';
 export type Paper = 'plain' | 'grid';
+/** How a link is drawn: a curve that bends around cards, or straight runs at right angles. */
+export type EdgeShape = 'curved' | 'orthogonal';
+/** What colors a solid arrow: the one theme accent, or the node it leaves (lib/edge-colors). */
+export type EdgeColor = 'single' | 'parent';
 
 const LS_LIGHTING = 'thoughtdag.lighting';
 const LS_PAPER = 'thoughtdag.paper';
+const LS_EDGE_SHAPE = 'thoughtdag.edgeShape';
+const LS_EDGE_COLOR = 'thoughtdag.edgeColor';
 
 const media = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
@@ -34,6 +40,10 @@ interface AppearanceState {
   resolved: 'light' | 'dark';
   setLighting: (l: Lighting) => void;
   setPaper: (p: Paper) => void;
+  edgeShape: EdgeShape;
+  edgeColor: EdgeColor;
+  setEdgeShape: (s: EdgeShape) => void;
+  setEdgeColor: (c: EdgeColor) => void;
 }
 
 export const useAppearance = create<AppearanceState>((set, get) => ({
@@ -48,6 +58,18 @@ export const useAppearance = create<AppearanceState>((set, get) => ({
     localStorage.setItem(LS_PAPER, paper);
     apply(get().lighting, paper);
     set({ paper });
+  },
+  // right angles and one color per parent read best on a mind map, the
+  // canvas's main use in this fork: they are the defaults
+  edgeShape: (localStorage.getItem(LS_EDGE_SHAPE) as EdgeShape) || 'orthogonal',
+  edgeColor: (localStorage.getItem(LS_EDGE_COLOR) as EdgeColor) || 'parent',
+  setEdgeShape: (edgeShape) => {
+    localStorage.setItem(LS_EDGE_SHAPE, edgeShape);
+    set({ edgeShape });
+  },
+  setEdgeColor: (edgeColor) => {
+    localStorage.setItem(LS_EDGE_COLOR, edgeColor);
+    set({ edgeColor });
   },
 }));
 

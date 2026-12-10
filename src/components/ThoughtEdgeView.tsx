@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { BaseEdge, EdgeLabelRenderer, type EdgeProps } from '@xyflow/react';
 import { X } from 'lucide-react';
 import { useStore } from '../store';
-import { routeEdge } from '../lib/edge-path';
+import { routeEdge, routeOrthogonal } from '../lib/edge-path';
+import { useAppearance } from '../lib/appearance';
 import { walkUpAncestors } from '../lib/graph';
 import { referenceBlockContent } from '../store/context-builder';
 import { countTokens } from '../utils';
@@ -55,9 +56,11 @@ export default function ThoughtEdgeView({
       .filter((n) => n.id !== source && !['note', 'file', 'link'].includes(n.data.stepKind ?? ''));
     return countTokens(referenceBlockContent({ source: src, edge: { id, source, target, data } as ThoughtEdge, depth: 'quote', chain }));
   }, [selected, convertible, isRef, depth, source, target, id, nodes, edges, data, src]);
+  // shape is an appearance setting: curves that bend around cards, or right angles
+  const shape = useAppearance((s) => s.edgeShape);
   const { path, labelX, labelY } = useMemo(
-    () => routeEdge(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, source, target, nodes),
-    [sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, source, target, nodes],
+    () => (shape === 'orthogonal' ? routeOrthogonal : routeEdge)(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, source, target, nodes),
+    [shape, sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, source, target, nodes],
   );
 
   // When selected, force full visibility (overrides the ancestor-dim pass)

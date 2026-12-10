@@ -21,6 +21,7 @@ import './index.css';
 import ThoughtNode from './components/ThoughtNode';
 import ParadigmNode from './components/ParadigmNode';
 import { useAppearance, edgePalette, LEGACY_EDGE_HEX } from './lib/appearance';
+import { parentEdgeColors } from './lib/edge-colors';
 import ContentNode from './components/ContentNode';
 import FrameNode from './components/FrameNode';
 import ThoughtEdgeView from './components/ThoughtEdgeView';
@@ -256,6 +257,8 @@ function Canvas() {
   const paperTexture = useAppearance((s) => s.paper);
   const lightingChoice = useAppearance((s) => s.lighting);
   const resolvedTheme = useAppearance((s) => s.resolved);
+  const edgeColorMode = useAppearance((s) => s.edgeColor);
+  const edgeShape = useAppearance((s) => s.edgeShape); // appearance menu
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const themePalette = useMemo(() => edgePalette(), [resolvedTheme]);
   // minimap colors resolve per theme too (its mask is the canvas surface)
@@ -980,7 +983,9 @@ function Canvas() {
     // Theme mapping happens here too: storage keeps the canonical light hex
     // as the edge's semantic identity, the render layer resolves it against
     // the active theme — old backups need no migration.
-    const base = edges.map((raw) => {
+    // one color per parent (appearance setting): the arrow and its head
+    const byParent = edgeColorMode === 'parent' ? parentEdgeColors(nodes, edges) : null;
+    const themed = edges.map((raw) => {
       const e = raw.data?.isBranchFromSelection
         ? { ...raw, animated: false, style: { ...raw.style, strokeDasharray: undefined } }
         : raw;
@@ -994,6 +999,14 @@ function Canvas() {
         ...(markerSlot && marker ? { markerEnd: { ...marker, color: themePalette[markerSlot] } } : {}),
       };
     });
+    const base = byParent
+      ? themed.map((e) => {
+          const color = !e.data?.isCrossLink && !e.data?.isWatch ? byParent.get(e.source) : undefined;
+          if (!color) return e;
+          const marker = e.markerEnd && typeof e.markerEnd === 'object' ? e.markerEnd : { type: 'arrowclosed' as const, width: 18, height: 18 };
+          return { ...e, style: { ...e.style, stroke: color }, markerEnd: { ...marker, color } };
+        })
+      : themed;
     if (focusSets) {
       return base.map((e) => {
         if (focusSets.pathEdgeIds.has(e.id)) {
@@ -1046,7 +1059,7 @@ function Canvas() {
         zIndex: 0,
       };
     });
-  }, [nodes, edges, selectedNodeIds, themePalette, focusSets]);
+  }, [nodes, edges, selectedNodeIds, themePalette, focusSets, edgeColorMode]);
 
   // The panel is an overlay — the canvas never resizes. When it opens (or
   // the selection moves while it is open) and the selected node would be
@@ -1958,6 +1971,34 @@ function Canvas() {
                       key={v}
                       onClick={() => useAppearance.getState().setPaper(v)}
                       className={`flex-1 px-1 py-1.5 transition-colors ${i > 0 ? 'border-l border-line' : ''} ${paperTexture === v ? 'bg-accent/10 text-accent font-medium' : 'text-ink-muted hover:bg-wash'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="px-3 pt-1 pb-2" data-appearance-edge-shape>
+                <div className="text-2xs text-ink-faint mb-1.5">{t('appearance.edgeShape')}</div>
+                <div className="flex rounded-lg border border-line overflow-hidden text-2xs">
+                  {([['orthogonal', t('appearance.edgeOrthogonal')], ['curved', t('appearance.edgeCurved')]] as const).map(([v, label], i) => (
+                    <button
+                      key={v}
+                      onClick={() => useAppearance.getState().setEdgeShape(v)}
+                      className={`flex-1 px-1 py-1.5 transition-colors ${i > 0 ? 'border-l border-line' : ''} ${edgeShape === v ? 'bg-accent/10 text-accent font-medium' : 'text-ink-muted hover:bg-wash'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="px-3 pt-1 pb-2" data-appearance-edge-color>
+                <div className="text-2xs text-ink-faint mb-1.5">{t('appearance.edgeColor')}</div>
+                <div className="flex rounded-lg border border-line overflow-hidden text-2xs">
+                  {([['parent', t('appearance.edgeByParent')], ['single', t('appearance.edgeSingle')]] as const).map(([v, label], i) => (
+                    <button
+                      key={v}
+                      onClick={() => useAppearance.getState().setEdgeColor(v)}
+                      className={`flex-1 px-1 py-1.5 transition-colors ${i > 0 ? 'border-l border-line' : ''} ${edgeColorMode === v ? 'bg-accent/10 text-accent font-medium' : 'text-ink-muted hover:bg-wash'}`}
                     >
                       {label}
                     </button>

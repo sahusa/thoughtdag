@@ -1,7 +1,7 @@
 import type { Position } from '@xyflow/react';
 import type { ThoughtNode } from '../types';
 import { nodeHeight } from './layout';
-import { NODE_CSS_WIDTH } from './constants';
+import { NODE_CSS_WIDTH, LAYOUT_V_GAP } from './constants';
 
 // Collision-aware bezier routing, the light way: build the natural arc,
 // then — if it passes through any node card — try a few sideways "bends"
@@ -117,4 +117,94 @@ export function routeEdge(
     labelX: mid.x,
     labelY: mid.y,
   };
+}
+
+// ── Right angles ──
+// The orthogonal shape (appearance setting): straight runs that turn at
+// right angles, the look of an org chart. A downward link leaves its parent,
+// turns halfway into the gap below it, runs across and drops into the child,
+// so the children of one parent share a trunk. When that drop would pass
+// behind another card (a child in the second row of a framed grid sits
+// under one in the first), the link runs down the gutter beside the child
+// and enters it from just above. Frames are regions, not obstacles.
+
+const STUB = 24;
+const GUTTER = 32;
+
+type Box = { x1: number; y1: number; x2: number; y2: number };
+
+function cardBoxes(nodes: ThoughtNode[], sourceId: string, targetId: string): Box[] {
+  return nodes
+    .filter((n) => n.id !== sourceId && n.id !== targetId && n.data.stepKind !== 'frame')
+    .map((n) => ({
+      x1: n.position.x - MARGIN,
+      y1: n.position.y - MARGIN,
+      x2: n.position.x + (n.measured?.width ?? NODE_CSS_WIDTH) + MARGIN,
+      y2: n.position.y + nodeHeight(n) + MARGIN,
+    }));
+}
+
+/** Does any axis-aligned run of the polyline pass through a card? */
+function crossesCard(pts: Pt[], boxes: Box[]): boolean {
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y);
+    for (const o of boxes) {
+      if (x2 > o.x1 && x1 < o.x2 && y2 > o.y1 && y1 < o.y2) return true;
+    }
+  }
+  return false;
+}
+
+function polyline(pts: Pt[]): RoutedPath {
+  // drop repeated points and merge straight runs, so the path has real corners only
+  const clean = pts.filter((p, i) => i === 0 || p.x !== pts[i - 1].x || p.y !== pts[i - 1].y);
+  let longest = 0, label = clean[0];
+  for (let i = 1; i < clean.length; i++) {
+    const len = Math.abs(clean[i].x - clean[i - 1].x) + Math.abs(clean[i].y - clean[i - 1].y);
+    if (len > longest) { longest = len; label = { x: (clean[i].x + clean[i - 1].x) / 2, y: (clean[i].y + clean[i - 1].y) / 2 }; }
+  }
+  return { path: clean.map((p, i) => `${i ? 'L' : 'M'} ${p.x} ${p.y}`).join(' '), labelX: label.x, labelY: label.y };
+}
+
+export function routeOrthogonal(
+  sourceX: number, sourceY: number, sourcePosition: Position | undefined,
+  targetX: number, targetY: number, targetPosition: Position | undefined,
+  sourceId: string, targetId: string,
+  nodes: ThoughtNode[],
+): RoutedPath {
+  const s: Pt = { x: sourceX, y: sourceY };
+  const t: Pt = { x: targetX, y: targetY };
+  const down = (sourcePosition ?? 'bottom') === 'bottom' && targetPosition === 'top';
+  const side = (sourcePosition === 'right' || sourcePosition === 'left') && (targetPosition === 'left' || targetPosition === 'right');
+
+  if (side) {
+    // across: out to the middle, up or down, in
+    const midX = (sourceX + targetX) / 2;
+    return polyline([s, { x: midX, y: sourceY }, { x: midX, y: targetY }, t]);
+  }
+  if (!down) {
+    // mixed sides (a branch handle into a top, ...): one corner
+    return polyline(sourcePosition === 'right' || sourcePosition === 'left'
+      ? [s, { x: targetX, y: sourceY }, t]
+      : [s, { x: sourceX, y: targetY }, t]);
+  }
+  const boxes = cardBoxes(nodes, sourceId, targetId);
+  const turnY = targetY > sourceY + 2 * STUB ? Math.min(sourceY + LAYOUT_V_GAP / 2, (sourceY + targetY) / 2) : sourceY + STUB;
+  // a child straight below is one drop, unless a card sits between them
+  const direct = Math.abs(targetX - sourceX) < 1 ? [s, t] : [s, { x: sourceX, y: turnY }, { x: targetX, y: turnY }, t];
+  if (!crossesCard(direct, boxes)) return polyline(direct);
+
+  const tgt = nodes.find((n) => n.id === targetId);
+  if (tgt) {
+    const left = tgt.position.x - GUTTER;
+    const right = tgt.position.x + (tgt.measured?.width ?? NODE_CSS_WIDTH) + GUTTER;
+    const aboveY = targetY - GUTTER;
+    const nearFirst = Math.abs(left - sourceX) <= Math.abs(right - sourceX) ? [left, right] : [right, left];
+    for (const gx of nearFirst) {
+      const route = [s, { x: sourceX, y: turnY }, { x: gx, y: turnY }, { x: gx, y: aboveY }, { x: targetX, y: aboveY }, t];
+      if (!crossesCard(route, boxes)) return polyline(route);
+    }
+  }
+  return polyline(direct);
 }

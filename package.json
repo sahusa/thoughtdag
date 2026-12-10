@@ -40,6 +40,7 @@
     "test:dashscope-judge": "node scripts/test-dashscope-judge.mjs",
     "test:host-guard": "node scripts/test-host-guard.mjs",
     "test:map-authoring": "node scripts/test-map-authoring.mjs",
+    "test:edge-style": "node scripts/test-edge-style.mjs",
     "test:mcp-bridge": "node scripts/test-mcp-bridge.mjs",
     "test:mcp-server": "node scripts/test-mcp-server.mjs",
     "test:all": "node scripts/test-all.mjs",
