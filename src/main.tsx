@@ -9,6 +9,10 @@ import { initAppearance } from './lib/appearance'
 import { installDshSessionsBridge } from './lib/atlas/dsh-bridge'
 import { API_BASE } from './lib/constants'
 
+// dev server only: another project's service worker left on this address would
+// block every call to the proxy
+if (import.meta.env.DEV) void import('./lib/foreign-service-worker').then((m) => m.removeForeignServiceWorkers())
+
 // Theme attributes land on <html> before first paint — no wrong-theme flash
 initAppearance()
 
